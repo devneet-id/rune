@@ -49,4 +49,4 @@ define('AETHER_ECHOES_ARCANES', AETHER_ECHOES_RUNE.'/arcanes.txt');
 
 
 #NOTE: PHP version the Rune core was built with.
-define('AETHER_PHP_VERSION', '8.1.10');
+define('AETHER_PHP_VERSION', '8.2.0');

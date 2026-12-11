@@ -8,7 +8,7 @@ Please read this guide before submitting a PR to ensure everything goes smoothly
 
 ### How To Contribute
 - Fork this repository.
-- Make sure you have PHP (8.1 / latest) and Composer (latest) installed.
+- Make sure you have PHP (8.2 / latest) and Composer (latest) installed.
 - Make your changes or fixes directly in your fork.
 - Open a Pull Request (PR) from your fork to this repository.
 - Follow the coding style used in the repository.
