@@ -17,7 +17,7 @@ class Phantasm extends \Rune\Phantasm {
 
   public $user = 'Anwar Achilles';
 
-  public $note = 'Speaks with a familiar (an AI spirit) on behalf of the runite—asks questions, gathers the answers, and brings them back into the flow.';
+  public $note = 'Under forge: the protocoler — the guard of Rune inside and the bridge between Rune and other PHP (security and interconnection).';
 
   public $mark = 'VOID';
 
