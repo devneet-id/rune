@@ -12,6 +12,8 @@
 
 Within Rune's architecture, **Ether** defines truth, **Essence** holds flow, and **Entity** performs behavior - each awakened only when invoked. Every element is crafted to be composable, lazy-loaded, and purpose-driven, making systems naturally scalable and precise. 
 
+> **Learn Rune:** [the Rune realm in lore](https://github.com/devneet-id/lore/tree/main/realms/rune) — the Acts, the recipes, every rune. **Members:** [LAWS.md](https://github.com/devneet-id/lore/blob/main/LAWS.md). This repo's [issues](https://github.com/devneet-id/rune/issues) are the realm's memory; the workshop is the [`dev`](https://github.com/devneet-id/rune/tree/dev) branch.
+
 This makes Rune inherently lightweight and adaptable, aligning perfectly with projects that evolve from concept, not convention. Whether shaping internal tools, backend systems, or modular workflows, Rune empowers developers to sculpt structure from intent, not instruction.
 
 
