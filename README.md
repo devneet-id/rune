@@ -55,7 +55,7 @@ This makes Rune inherently lightweight and adaptable, aligning perfectly with pr
 
 
 ## Awakening
-Install Rune using Composer:
+Rune needs **PHP 8.2** or newer. Install it using Composer:
 ```bash
 composer require devneet/rune
 ```
