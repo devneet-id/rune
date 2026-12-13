@@ -1,0 +1,4 @@
+# runtimes and the launchers written by `php cast launch` stay on each machine
+@liberation/
+*.sh
+*.bat
