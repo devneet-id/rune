@@ -1,0 +1,117 @@
+#!/usr/bin/env php
+<?php
+/*
+ * SCENARIO — CALL A RUNITE FROM PHP
+ * Minister, the protocoler (devneet-id/rune#55): plain PHP binds to the .echoes of a runite and calls it,
+ * one way. This runite is the target (hello, sum, count, fail, slow, worker-*); native.php next to it is the
+ * caller — plain PHP, no Aether, no flow, only Minister. The trial runs native.php in its own process,
+ * then calls this runite from inside a runite too (runite → runite).
+ * Runes: Aether, Whisper, Weaver, Chanter, Forger, Cipher, Keeper, Specter, Minister.
+ *
+ *   php cast test
+ *   php native.php        (the caller alone)
+ */
+require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/../trial.php';
+
+use Rune\Aether\Manifest as Aether;
+use Rune\Whisper\Manifest as Whisper;
+use Rune\Weaver\Manifest as Weaver;
+use Rune\Chanter\Manifest as Chanter;
+use Rune\Forger\Manifest as Forger;
+use Rune\Cipher\Manifest as Cipher;
+use Rune\Keeper\Manifest as Keeper;
+use Rune\Specter\Manifest as Specter;
+use Rune\Minister\Manifest as Minister;
+#sentinel-manifest
+Aether::ether()::essence()::entity();
+Whisper::ether()::essence()::entity();
+Weaver::ether()::essence()::entity();
+Chanter::ether()::essence()::entity();
+Forger::ether()::essence()::entity();
+Cipher::ether()::essence()::entity();
+Keeper::ether()::essence()::entity();
+Specter::ether()::essence()::entity();
+Minister::ether()::essence()::entity();
+#sentinel-awaken
+
+Aether::begin();
+Chanter::begin();
+Keeper::begin();
+
+
+/* THE TARGET — the casts the callers reach */
+
+Chanter::cast('hello --name', function() {
+  $name = (string) (Chanter::spell('name') ?: 'void');
+  Specter::soul('greeted', $name);
+  Whisper::echo("hello $name{{nl}}");
+}, 'Answer a greeting and keep the name as the soul "greeted".');
+
+Chanter::cast('sum --a --b', function() {
+  Whisper::echo((string) ((int) Chanter::spell('a') + (int) Chanter::spell('b')));
+}, 'Answer a + b, the number only.');
+
+Chanter::cast('count', function() {
+  $count = (int) (Specter::soul('count') ?? 0) + 1;
+  Specter::soul('count', $count);
+  Whisper::echo((string) $count);
+}, 'Raise the soul "count" by one and answer it.');
+
+Chanter::cast('fail', function() {
+  fwrite(STDERR, "fail: asked to fail\n");
+  exit(3);
+}, 'Fail on purpose: exit code 3 and a line on stderr.');
+
+Chanter::cast('slow --seconds', function() {
+  sleep(max(0, (int) (Chanter::spell('seconds') ?: 3)));
+  Whisper::echo('awake');
+}, 'Sleep --seconds (default 3), then answer.');
+
+Chanter::cast('worker-start', function() {
+  $pid = Specter::cast('{{self}} worker-loop', ['detach'=> true, 'title'=> 'minister-worker']);
+  Whisper::echo($pid ? (string) $pid : 'alive');
+}, 'Start a worker that outlives this call: its PID, or "alive".');
+
+Chanter::cast('worker-loop', function() {
+  Specter::loop(fn() => true, sleep: 200, beat: 0, title: 'minister-worker');
+}, 'The worker itself — started by worker-start.');
+
+Chanter::cast('worker-status', function() {
+  Whisper::echo(Specter::alive('minister-worker') ? 'alive' : 'gone');
+}, 'Is the worker alive?');
+
+Chanter::cast('worker-stop', function() {
+  Whisper::echo(Specter::kill('minister-worker') ? 'stopped' : 'none');
+}, 'Stop the worker.');
+
+
+/* THE TRIAL */
+
+Chanter::cast('test', function() {
+  // the list of casts Minister reads (rune.json), written by this runite itself
+  exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' rune --resonance 2>&1');
+
+  trial_section('PHP (native) → runite: native.php, plain PHP with only Minister');
+  $json = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/native.php'));
+  $checks = json_decode($json, true);
+  trial('native.php ran and answered its checks', is_array($checks) && count($checks) >= 18);
+  foreach ((array) $checks as [$label, $ok, $seen]) {
+    trial($label . ($ok || $seen === '' ? '' : "  — seen: $seen"), $ok);
+  }
+
+  trial_section('Runite → runite: Minister inside a runite');
+  $runite = Minister::echoes(__DIR__ . '/.echoes/cast');
+  trial('a runite binds to another .echoes the same way', is_string($runite));
+  $answer = Minister::cast('sum --a=1 --b=2');
+  trial('and calls it: 3', $answer['code'] === 0 && $answer['output'] === '3');
+  trial('Minister never writes the target: casts() comes from rune.json', in_array('hello', Minister::casts(), true));
+
+  trial_report();
+}, 'Trial of this scenario.');
+
+
+#sentinel-codex
+Keeper::end();
+Chanter::end();
+Aether::end();
