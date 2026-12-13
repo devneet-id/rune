@@ -5,6 +5,8 @@
  * A runite as a server service (devneet-id/rune#26): Specter starts a worker that outlives the runite
  * (detach, by title), tells whether it is alive and kills it; loops with a pause, a stop and a heartbeat;
  * runs a child command with a timeout, a streamed log and a beat; and keeps souls safe across processes.
+ * The PID record (devneet-id/rune#59): the kept PID, the process tree under it and what is left after kill,
+ * printed and written to .proof/pid.json — run it on Windows and macOS and send that file.
  * Runes: Aether, Whisper, Weaver, Chanter, Forger, Cipher, Keeper, Specter.
  *
  *   php cast test
@@ -47,6 +49,37 @@ function serve_job( String $name, String $code ) {
   return $quote(PHP_BINARY) . ' ' . $quote($job);
 }
 
+// the process a PID names and every process under it, as the OS sees them: [pid => [ppid, name]] (devneet-id/rune#59)
+function serve_tree( Int $pid ) {
+  $all = [];
+  if (PHP_OS_FAMILY === 'Windows') {
+    $out = (string) shell_exec('powershell -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { [string]$_.ProcessId + \' \' + [string]$_.ParentProcessId + \' \' + $_.Name }"');
+  } else {
+    $out = (string) shell_exec('ps -A -o pid= -o ppid= -o comm= 2>/dev/null');
+  }
+  foreach (preg_split('/\R/', trim($out)) as $line) {
+    $part = preg_split('/\s+/', trim($line), 3);
+    if (count($part) === 3 && ctype_digit($part[0])) {
+      $all[(int) $part[0]] = [(int) $part[1], basename($part[2])];
+    }
+  }
+  $tree = isset($all[$pid]) ? [$pid => $all[$pid]] : [];
+  for ($grew = true; $grew;) {
+    $grew = false;
+    foreach ($all as $child => [$parent, $name]) {
+      if (isset($tree[$parent]) && !isset($tree[$child])) {
+        $tree[$child] = [$parent, $name];
+        $grew = true;
+      }
+    }
+  }
+  return $tree;
+}
+
+function serve_tree_text( Array $tree ) {
+  return $tree ? implode(', ', array_map(fn($pid, $row) => "$pid {$row[1]} (parent {$row[0]})", array_keys($tree), $tree)) : '(none)';
+}
+
 function serve_wait( Callable $until, Float $seconds ) {
   $deadline = microtime(true) + $seconds;
   while (!$until() && microtime(true) < $deadline) {
@@ -79,7 +112,23 @@ Chanter::cast('test', function() {
     if (($row->title ?? '') === 'worker') { $entry = $row; }
   }
   trial('cast.json keeps its title and PID', $entry && (int) ($entry->pid ?? 0) === $pid && ($entry->alive ?? false) === true);
+  // the PID record: what Specter keeps, and what the OS says runs under it (devneet-id/rune#59)
+  $tree = serve_tree($pid);
+  $php = array_keys(array_filter($tree, fn($row) => stripos($row[1], 'php') !== false));
+  whisper_echo("   PID kept: $pid — {$tree[$pid][1]}{{nl}}   tree: " . serve_tree_text($tree) . "{{nl}}");
+  trial('the kept PID runs, or holds, the php worker', $php !== []);
   trial('Specter::kill(title) ends it', Specter::kill('worker') === true && serve_wait(fn() => Specter::alive('worker') === false, 3));
+  $left = array_filter(array_keys($tree), fn($each) => Specter::alive($each));
+  whisper_echo('   after kill, still alive: ' . ($left ? implode(', ', $left) : '(none)') . '{{nl}}');
+  trial('kill ends the whole tree: the php worker too', $left === []);
+  file_put_contents(trial_proof('pid.json'), json_encode([
+    'os'=> PHP_OS_FAMILY,
+    'kept'=> $pid,
+    'kept_is'=> $tree[$pid][1] ?? null,
+    'tree'=> array_map(fn($each, $row) => ['pid'=> $each, 'parent'=> $row[0], 'name'=> $row[1]], array_keys($tree), $tree),
+    'php'=> array_values($php),
+    'alive_after_kill'=> array_values($left),
+  ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL);
   clearstatcache();
   $last = @filemtime($beat);
   usleep(400000);
