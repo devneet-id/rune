@@ -29,6 +29,7 @@ use Rune\Forger\Manifest as Forger;
 use Rune\Cipher\Manifest as Cipher;
 use Rune\Keeper\Manifest as Keeper;
 use Rune\Specter\Manifest as Specter;
+use Rune\ForgeMinister\Manifest as ForgeMinister;
 #sentinel-manifest
 
 Aether::ether()::essence()::entity();
@@ -39,6 +40,7 @@ Forger::ether()::essence()::entity();
 Cipher::ether()::essence()::entity();
 Keeper::ether()::essence()::entity();
 Specter::ether()::essence()::entity();
+ForgeMinister::ether()::essence()::entity();
 #sentinel-awaken
 
 
@@ -51,6 +53,33 @@ Chanter::begin();
 Keeper::begin();
 
 // ✦ ForgeMinister is tried here
+
+// a cast to be called from outside: it answers and keeps a soul
+Chanter::cast('hello --name', function() {
+  $name = (string) (Chanter::spell('name') ?: 'void');
+  Specter::soul('greeted', $name);
+  Whisper::echo("hello $name{{nl}}");
+}, 'Answer a greeting and keep the name as the soul "greeted".');
+
+// ForgeMinister: bind to a .echoes, call a cast there, read its souls
+Chanter::cast('minister --echoes --chain', function() {
+  $echoes = (string) (Chanter::spell('echoes') ?: __DIR__ . '/.echoes/cast');
+  $chain = (string) (Chanter::spell('chain') ?: 'hello --name=minister');
+  $runite = ForgeMinister::echoes($echoes);
+  Whisper::echo("runite: " . ($runite ?: '(none)') . "{{nl}}");
+  if ($runite === false) {
+    return;
+  }
+  $answer = ForgeMinister::cast($chain);
+  Whisper::echo("cast:   $chain{{nl}}");
+  Whisper::echo("code:   {$answer['code']} · time {$answer['time']}s" . ($answer['timeout'] ? ' · stopped (timeout)' : '') . "{{nl}}");
+  Whisper::echo("output: " . $answer['output'] . "{{nl}}");
+  if ($answer['error'] !== '') {
+    Whisper::echo("error:  " . $answer['error'] . "{{nl}}");
+  }
+  Whisper::echo("souls:  " . json_encode(ForgeMinister::soul()) . "{{nl}}");
+  Whisper::echo("casts:  " . (implode(', ', ForgeMinister::casts()) ?: '(no rune.json: php <runite> rune --resonance)') . "{{nl}}");
+}, 'ForgeMinister: bind to --echoes (default: this runite), call --chain there, show the answer and the souls.');
 
 #sentinel-codex
 Keeper::end();
