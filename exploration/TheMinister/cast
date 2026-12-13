@@ -1,4 +1,58 @@
-# Revise It
+#!/usr/bin/env php
+<?php
+/**
+ * THE MINISTER — the forge of ForgeMinister (devneet-id/rune#55)
+ *
+ * Evolution mode: runes of our own live in @evolution/ next to this runite,
+ * and Sentinel's --runic-* and --phantasm-* spells are open.
+ * ForgeMinister is forged here first, then moved into Minister/ (part 3/3 of #55).
+ *
+ * Run this script using:
+ *   $ php cast
+ *   $ php cast grimoire
+ *   $ php cast sentinel --runic-create=ForgeMinister
+ */
+require_once __DIR__ . '/../../vendor/autoload.php';
 
-Buat scenario ForgeMinister disini claude.
-ku uji coba di windows
+Rune\Ethereal::evolution();
+
+
+
+/**
+ * I N V O C A T I O N
+ */
+use Rune\Aether\Manifest as Aether;
+use Rune\Whisper\Manifest as Whisper;
+use Rune\Weaver\Manifest as Weaver;
+use Rune\Chanter\Manifest as Chanter;
+use Rune\Forger\Manifest as Forger;
+use Rune\Cipher\Manifest as Cipher;
+use Rune\Keeper\Manifest as Keeper;
+use Rune\Specter\Manifest as Specter;
+#sentinel-manifest
+
+Aether::ether()::essence()::entity();
+Whisper::ether()::essence()::entity();
+Weaver::ether()::essence()::entity();
+Chanter::ether()::essence()::entity();
+Forger::ether()::essence()::entity();
+Cipher::ether()::essence()::entity();
+Keeper::ether()::essence()::entity();
+Specter::ether()::essence()::entity();
+#sentinel-awaken
+
+
+
+/**
+ * I N C A N T A T I O N
+ */
+Aether::begin();
+Chanter::begin();
+Keeper::begin();
+
+// ✦ ForgeMinister is tried here
+
+#sentinel-codex
+Keeper::end();
+Chanter::end();
+Aether::end();
