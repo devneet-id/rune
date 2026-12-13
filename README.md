@@ -142,7 +142,7 @@ Ten runes live at the origin. Each holds one purpose, and Aether flows through a
 | **Keeper** | Memory in `.echoes/`: items, shards, arcane and glitch |
 | **Crafter** | The builder: item → seed → shard → spark into one distributable file |
 | **Specter** | Beyond the main process: cast in another window, soul, seer, observer and devserver |
-| **Minister** | The protocoler: guard of Rune and bridge to other PHP — under forge |
+| **Minister** | The protocoler: plain PHP (or another runite) calls a runite through its `.echoes` |
 
 Read any rune from the Grimoire:
 ```bash
