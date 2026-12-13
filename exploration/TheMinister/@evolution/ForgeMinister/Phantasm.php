@@ -11,7 +11,7 @@ class Phantasm extends \Rune\Phantasm {
 
   public $origin = __DIR__;
 
-  public $version = '0.3';
+  public $version = '0.5';
   
   public $main = 'ForgeMinister';
 
@@ -83,7 +83,7 @@ class Phantasm extends \Rune\Phantasm {
     [
       'type' => 'entity',
       'call' => 'forgeminister_chain( String $chain )',
-      'note' => 'Splits a cast chain into arguments, keeping "quoted parts" whole.',
+      'note' => 'Splits a cast chain into arguments, keeping quoted parts whole (--name="two words").',
     ],
     [
       'type' => 'entity',
@@ -104,6 +104,11 @@ class Phantasm extends \Rune\Phantasm {
       'type' => 'manifest',
       'call' => 'soul( String $name = "" )',
       'note' => 'Reads the souls of the target runite: all, or one by name.',
+    ],
+    [
+      'type' => 'manifest',
+      'call' => 'item( String $name )',
+      'note' => 'Reads an item of the target .echoes (cast, soul, rune, …) under a shared lock; null when missing.',
     ],
     [
       'type' => 'manifest',

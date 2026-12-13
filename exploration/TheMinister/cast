@@ -5,7 +5,8 @@
  *
  * Evolution mode: runes of our own live in @evolution/ next to this runite,
  * and Sentinel's --runic-* and --phantasm-* spells are open.
- * ForgeMinister is forged here first, then moved into Minister/ (part 3/3 of #55).
+ * ForgeMinister is forged in @evolution/, then moved into Minister/ (part 3/3 of #55).
+ * This runite does not use Minister: it is the target that plain PHP calls (test/Runner.php).
  *
  * Run this script using:
  *   $ php cast
@@ -29,7 +30,6 @@ use Rune\Forger\Manifest as Forger;
 use Rune\Cipher\Manifest as Cipher;
 use Rune\Keeper\Manifest as Keeper;
 use Rune\Specter\Manifest as Specter;
-use Rune\ForgeMinister\Manifest as ForgeMinister;
 #sentinel-manifest
 
 Aether::ether()::essence()::entity();
@@ -40,7 +40,6 @@ Forger::ether()::essence()::entity();
 Cipher::ether()::essence()::entity();
 Keeper::ether()::essence()::entity();
 Specter::ether()::essence()::entity();
-ForgeMinister::ether()::essence()::entity();
 #sentinel-awaken
 
 
@@ -52,34 +51,51 @@ Aether::begin();
 Chanter::begin();
 Keeper::begin();
 
-// ✦ ForgeMinister is tried here
+// ✦ The target of Minister: plain PHP calls these casts from outside (test/Runner.php).
+//   After a change to the casts: php cast rune --resonance (Minister reads the list from rune.json).
 
-// a cast to be called from outside: it answers and keeps a soul
 Chanter::cast('hello --name', function() {
   $name = (string) (Chanter::spell('name') ?: 'void');
   Specter::soul('greeted', $name);
   Whisper::echo("hello $name{{nl}}");
 }, 'Answer a greeting and keep the name as the soul "greeted".');
 
-// ForgeMinister: bind to a .echoes, call a cast there, read its souls
-Chanter::cast('minister --echoes --chain', function() {
-  $echoes = (string) (Chanter::spell('echoes') ?: __DIR__ . '/.echoes/cast');
-  $chain = (string) (Chanter::spell('chain') ?: 'hello --name=minister');
-  $runite = ForgeMinister::echoes($echoes);
-  Whisper::echo("runite: " . ($runite ?: '(none)') . "{{nl}}");
-  if ($runite === false) {
-    return;
-  }
-  $answer = ForgeMinister::cast($chain);
-  Whisper::echo("cast:   $chain{{nl}}");
-  Whisper::echo("code:   {$answer['code']} · time {$answer['time']}s" . ($answer['timeout'] ? ' · stopped (timeout)' : '') . "{{nl}}");
-  Whisper::echo("output: " . $answer['output'] . "{{nl}}");
-  if ($answer['error'] !== '') {
-    Whisper::echo("error:  " . $answer['error'] . "{{nl}}");
-  }
-  Whisper::echo("souls:  " . json_encode(ForgeMinister::soul()) . "{{nl}}");
-  Whisper::echo("casts:  " . (implode(', ', ForgeMinister::casts()) ?: '(no rune.json: php <runite> rune --resonance)') . "{{nl}}");
-}, 'ForgeMinister: bind to --echoes (default: this runite), call --chain there, show the answer and the souls.');
+Chanter::cast('sum --a --b', function() {
+  Whisper::echo((string) ((int) Chanter::spell('a') + (int) Chanter::spell('b')));
+}, 'Answer a + b, the number only (an answer for a machine).');
+
+Chanter::cast('count', function() {
+  $count = (int) (Specter::soul('count') ?? 0) + 1;
+  Specter::soul('count', $count);
+  Whisper::echo((string) $count);
+}, 'Raise the soul "count" by one and answer it.');
+
+Chanter::cast('fail', function() {
+  fwrite(STDERR, "fail: asked to fail\n");
+  exit(3);
+}, 'Fail on purpose: exit code 3 and a line on stderr.');
+
+Chanter::cast('slow --seconds', function() {
+  sleep(max(0, (int) (Chanter::spell('seconds') ?: 3)));
+  Whisper::echo('awake');
+}, 'Sleep --seconds (default 3), then answer.');
+
+Chanter::cast('worker-start', function() {
+  $pid = Specter::cast('{{self}} worker-loop', ['detach'=> true, 'title'=> 'minister-worker']);
+  Whisper::echo($pid ? (string) $pid : 'alive');
+}, 'Start a worker that outlives this call: its PID, or "alive" when it already runs.');
+
+Chanter::cast('worker-loop', function() {
+  Specter::loop(fn() => true, sleep: 200, beat: 0, title: 'minister-worker');
+}, 'The worker itself — started by worker-start, not by hand.');
+
+Chanter::cast('worker-status', function() {
+  Whisper::echo(Specter::alive('minister-worker') ? 'alive' : 'gone');
+}, 'Is the worker alive?');
+
+Chanter::cast('worker-stop', function() {
+  Whisper::echo(Specter::kill('minister-worker') ? 'stopped' : 'none');
+}, 'Stop the worker.');
 
 #sentinel-codex
 Keeper::end();

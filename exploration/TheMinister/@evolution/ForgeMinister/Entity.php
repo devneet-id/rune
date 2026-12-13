@@ -73,7 +73,13 @@ function forgeminister_cast( String $chain, Int $timeout = FORGEMINISTER_TIMEOUT
   if ($runite === false) {
     return ['code'=> -1, 'output'=> '', 'error'=> 'no runite bound: ForgeMinister::echoes(<path to .echoes/<runite>>)', 'time'=> 0, 'timeout'=> false];
   }
-  $command = array_merge([PHP_BINARY, $runite], forgeminister_chain($chain));
+  // only a cast the runite offers (its rune.json); without rune.json every chain goes through
+  $words = forgeminister_chain($chain);
+  $casts = forgeminister_casts();
+  if ($casts !== [] && !in_array($words[0] ?? '', $casts, true)) {
+    return ['code'=> -1, 'output'=> '', 'error'=> 'unknown cast: ' . ($words[0] ?? '(none)') . ' (php <runite> rune --resonance after a change to the casts)', 'time'=> 0, 'timeout'=> false];
+  }
+  $command = array_merge([PHP_BINARY, $runite], $words);
   // machine output: no colour (NO_COLOR); the footer is taken off below
   $env = array_merge(getenv(), ['NO_COLOR'=> '1']);
   $start = microtime(true);
@@ -113,10 +119,11 @@ function forgeminister_cast( String $chain, Int $timeout = FORGEMINISTER_TIMEOUT
   ];
 }
 
-#NOTE: Splits a cast chain into arguments, keeping "quoted parts" whole.
+#NOTE: Splits a cast chain into arguments, keeping quoted parts whole (--name="two words").
 function forgeminister_chain( String $chain ) {
-  preg_match_all('/"[^"]*"|\'[^\']*\'|\S+/', trim($chain), $parts);
-  return array_map(fn( $part ) => trim($part, '"\''), $parts[0]);
+  // a word may hold quoted parts (--name="two words"): the quotes go, the spaces in them stay
+  preg_match_all('/(?:[^\s"\']+|"[^"]*"|\'[^\']*\')+/', trim($chain), $parts);
+  return array_map(fn( $part ) => preg_replace('/"([^"]*)"|\'([^\']*)\'/', '$1$2', $part), $parts[0]);
 }
 
 #NOTE: Takes the human parts off an output: colour codes, screen clears and the footer line (◇Version=…).

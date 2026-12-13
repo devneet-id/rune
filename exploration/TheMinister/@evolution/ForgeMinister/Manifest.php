@@ -26,6 +26,11 @@ class Manifest extends \Rune\Manifest {
     return forgeminister_soul($name);
   }
 
+  #NOTE: Reads an item of the target .echoes (cast, soul, rune, …) under a shared lock; null when missing.
+  public static function item( String $name ) {
+    return forgeminister_read($name);
+  }
+
   #NOTE: The casts the target runite offers (from its rune.json).
   public static function casts() {
     return forgeminister_casts();
