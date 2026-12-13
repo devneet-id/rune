@@ -1,22 +1,17 @@
 #!/usr/bin/env php
 <?php
 /**
- * THE LIBERATION — runtimes kept next to the runite (devneet-id/rune#41)
+ * THE LIBERATION · cast — three cases on the runtimes of @liberation/ (devneet-id/rune#41)
  *
- * Liberation mode: every runtime lives in @liberation/<runtime>@<version>/ and liberation.json
- * says which one is in use. This runite manages them with its own casts (PHP and Python),
- * and tries two cases:
- *   1. the runite runs Python code with Specter, Python taken from @liberation/;
- *   2. the runite and a .py file at the root both run on the runtimes in @liberation/ (launchers),
- *      and the .py calls the runite back with the PHP in @liberation/.
+ * The runtimes are kept by `sentinel` (php sentinel runtime-php|runtime-python|runtime-composer).
+ *   1. the runite runs a runtime of @liberation/ (PHP or Python) through Specter;
+ *   2. the runite runs a package kept in @liberation/ (composer.phar) with its own PHP;
+ *   3. PHP and Python at one root call each other, each on its runtime in @liberation/.
  *
- *   php cast runtime                          the runtimes kept, and the ones in use
- *   php cast runtime-php [--version=8.3.14]   a PHP (static-php / windows.php.net) — or --from=local
- *   php cast runtime-python [--version=3.12.7] [--url=<archive>]   a portable Python (python-build-standalone)
- *   php cast runtime-use --name=python@3.12.7 · php cast runtime-remove --name=python@3.12.7
- *   php cast python --code="print(1+1)"  ·  php cast python --file=hello.py      case 1
- *   php cast launch                            case 2: cast.sh|bat and hello.sh|bat at the root
- *   php cast check                             both cases, checked
+ *   php cast run --runtime=php|python --code="…"      case 1
+ *   php cast composer --args="--version"              case 2
+ *   php cast launch · cast relay --hops=4             case 3 (cast.sh|bat relay --hops=4: all on @liberation/)
+ *   php cast check                                    the three cases, checked
  */
 require_once __DIR__ . '/../../vendor/autoload.php';
 
@@ -62,20 +57,6 @@ ini_set('memory_limit', '-1');
 // the runtime functions of Sentinel (runtime_install, runtime_use, runtime_list, runtime_launcher, …)
 require_once dirname((new ReflectionClass(Rune\Ethereal::class))->getFileName()) . '/@runite/sentinel/runtime.php';
 
-// a portable Python: python-build-standalone ("install_only": one folder, python/ inside)
-const LIBERATE_PYTHON_RELEASE = '20241016';
-const LIBERATE_PYTHON_VERSION = '3.12.7';
-
-function liberate_python_url( String $version, String $os, String $arch ) {
-  $target = [
-    'windows'=> 'x86_64-pc-windows-msvc',
-    'linux'=> "$arch-unknown-linux-gnu",
-    'macos'=> "$arch-apple-darwin",
-  ][$os];
-  $release = LIBERATE_PYTHON_RELEASE;
-  return "https://github.com/astral-sh/python-build-standalone/releases/download/$release/cpython-$version+$release-$target-install_only.tar.gz";
-}
-
 // the binary of the runtime in use, inside @liberation/ — or '' when there is none
 function liberate_binary( String $runtime ) {
   $version = runtime_record()[$runtime]['version'] ?? '';
@@ -86,6 +67,7 @@ function liberate_binary( String $runtime ) {
   $candidates = [
     'php'=> ['php.exe', 'php'],
     'python'=> ['python.exe', 'bin/python3', 'bin/python'],
+    'composer'=> ['composer.phar'],
   ][$runtime] ?? [];
   foreach ($candidates as $file) {
     if (is_file($path . $file)) {
@@ -101,8 +83,8 @@ function liberate_quote( String $path ) {
 
 // runs a command to its end with Specter; its output comes back from the log: [code, output]
 function liberate_run( String $command, Int $timeout = 60 ) {
-  $log = LIBERATION . '.run.log';
-  @unlink($log);
+  // one log per call: a relay nests runs, and a shared log would be lost by the outer hop
+  $log = LIBERATION . '.run-' . getmypid() . '-' . uniqid() . '.log';
   $result = Specter::run($command, timeout: $timeout, log: $log);
   $output = trim((string) @file_get_contents($log));
   @unlink($log);
@@ -114,7 +96,7 @@ function liberate_python_launcher( String $script ) {
   $version = runtime_record()['python']['version'] ?? '';
   $binary = liberate_binary('python');
   if ($binary === '') {
-    return [null, 'no Python in use: php cast runtime-python'];
+    return [null, 'no Python in use: php sentinel runtime-python'];
   }
   $relative = substr($binary, strlen(AETHER_REPO) + 1);
   $name = basename($script);
@@ -131,74 +113,35 @@ function liberate_python_launcher( String $script ) {
 }
 
 
-/* MANAGEMENT — only inside @liberation/ */
+/* CASE 1 — the runite runs a runtime of @liberation/ through Specter (PHP or Python) */
 
-Chanter::cast('runtime', function() {
-  $record = runtime_record();
-  Whisper::echo("{{text-secondary}}Kept in @liberation/:{{nl}}");
-  foreach (runtime_list() as $name) {
-    [$runtime, $version] = runtime_name($name);
-    $use = (($record[$runtime]['version'] ?? '') === $version) ? ' {{text-success}}in use{{text-end}}' : '';
-    Whisper::echo("{{text-secondary}} ♦ {{text-default}}$name$use{{nl}}");
-  }
-  foreach (['php', 'python'] as $runtime) {
-    $binary = liberate_binary($runtime);
-    Whisper::echo("{{text-secondary}}$runtime: {{text-default}}" . ($binary !== '' ? substr($binary, strlen(AETHER_REPO) + 1) : '(none in use)') . "{{nl}}");
-  }
-}, 'The runtimes kept in @liberation/, and the binaries in use.');
-
-Chanter::cast('runtime-php --version --from', function() {
-  if (Chanter::spell('from') === 'local') {
-    [$path, $problem] = runtime_php_local();
-  } else {
-    $version = (string) (Chanter::spell('version') ?: PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.' . PHP_RELEASE_VERSION);
-    [$os, $arch] = runtime_target();
-    [$build, $problem] = runtime_php_find($version, $os, $arch);
-    [$path, $problem] = $build ? runtime_install('php', $build['version'], $build, $os, $arch) : [null, $problem];
-  }
-  Whisper::echo($path ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} PHP kept: " . basename(rtrim($path, '/')) . "{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
-}, 'Keep a PHP in @liberation/ (--version, default this one) — or --from=local: the PHP running now.');
-
-Chanter::cast('runtime-python --version --url', function() {
-  $version = (string) (Chanter::spell('version') ?: LIBERATE_PYTHON_VERSION);
-  [$os, $arch] = runtime_target();
-  $url = (string) (Chanter::spell('url') ?: liberate_python_url($version, $os, $arch));
-  Whisper::echo("{{COLOR-SECONDARY}}{{ICON-INFO}} python@$version for $os $arch: $url{{nl}}");
-  [$path, $problem] = runtime_install('python', $version, ['url'=> $url], $os, $arch);
-  if ($path && liberate_binary('python') === '') {
-    $problem = 'kept, but no python binary inside: ' . implode(', ', array_map('basename', glob($path . '*') ?: []));
-    $path = null;
-  }
-  Whisper::echo($path ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} Python kept: python@$version{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
-}, 'Keep a portable Python in @liberation/ (--version, --url for another archive).');
-
-Chanter::cast('runtime-use --name', function() {
-  [$record, $problem] = runtime_use((string) Chanter::spell('name'));
-  Whisper::echo($record ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} In use: " . Chanter::spell('name') . "{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
-}, 'Make a kept runtime the one in use (--name=<runtime>@<version>).');
-
-Chanter::cast('runtime-remove --name', function() {
-  $name = (string) Chanter::spell('name');
-  Whisper::echo(runtime_remove($name) ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} Removed: $name{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} Not in @liberation/: $name{{nl}}");
-}, 'Remove a runtime from @liberation/ (--name=<runtime>@<version>).');
-
-
-/* CASE 1 — the runite runs Python with Specter, Python from @liberation/ */
-
-Chanter::cast('python --code --file', function() {
-  $python = liberate_binary('python');
-  if ($python === '') {
-    Whisper::echo("{{COLOR-DANGER}}{{ICON-WARNING}} No Python in use: php cast runtime-python{{nl}}");
+Chanter::cast('run --runtime --code', function() {
+  $runtime = (string) (Chanter::spell('runtime') ?: 'python');
+  $binary = liberate_binary($runtime);
+  if ($binary === '' || !in_array($runtime, ['php', 'python'], true)) {
+    Whisper::echo("{{COLOR-DANGER}}{{ICON-WARNING}} No $runtime in use in @liberation/ (php or python){{nl}}");
     return;
   }
-  $file = (string) Chanter::spell('file');
-  $command = liberate_quote($python) . ' ' . ($file !== '' ? liberate_quote(AETHER_REPO . '/' . $file) : '-c ' . liberate_quote((string) (Chanter::spell('code') ?: 'import sys; print("python", sys.version.split()[0])')));
-  [$code, $output] = liberate_run($command);
-  Whisper::echo("$output{{nl}}{{text-secondary}}exit $code{{text-end}}{{nl}}");
-}, 'Case 1: run --code (or a --file at the root) with the Python in @liberation/, through Specter.');
+  $code = (string) (Chanter::spell('code') ?: ($runtime === 'php' ? 'echo "php ", PHP_VERSION, " ", PHP_BINARY;' : 'import sys; print("python", sys.version.split()[0], sys.executable)'));
+  [$exit, $output] = liberate_run(liberate_quote($binary) . ($runtime === 'php' ? ' -r ' : ' -c ') . liberate_quote($code));
+  Whisper::echo("$output{{nl}}{{text-secondary}}exit $exit{{text-end}}{{nl}}");
+}, 'Case 1: run --code on the --runtime (php|python) of @liberation/, through Specter.');
 
 
-/* CASE 2 — the runite and a .py at the root both run on @liberation/ */
+/* CASE 2 — the runite runs a package kept in @liberation/ with its own PHP */
+
+Chanter::cast('composer --args', function() {
+  $phar = liberate_binary('composer');
+  if ($phar === '') {
+    Whisper::echo("{{COLOR-DANGER}}{{ICON-WARNING}} No composer in @liberation/: php sentinel runtime-composer{{nl}}");
+    return;
+  }
+  [$exit, $output] = liberate_run(liberate_quote(PHP_BINARY) . ' ' . liberate_quote($phar) . ' ' . (Chanter::spell('args') ?: '--version') . ' --no-ansi');
+  Whisper::echo("$output{{nl}}{{text-secondary}}exit $exit · run by " . PHP_BINARY . "{{text-end}}{{nl}}");
+}, 'Case 2: run composer.phar from @liberation/ with the PHP running this runite (--args, default --version).');
+
+
+/* CASE 3 — PHP and Python at one root call each other, each on its runtime in @liberation/ */
 
 Chanter::cast('launch', function() {
   [$runite, $problem] = runtime_launcher(AETHER_FILE);
@@ -207,46 +150,75 @@ Chanter::cast('launch', function() {
     [$file, $problem] = liberate_python_launcher($script);
     Whisper::echo($file ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} " . basename($file) . " runs " . basename($script) . " with the Python in @liberation/{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
   }
-}, 'Case 2: write the launchers at the root — cast.sh|bat (PHP) and one per .py (Python).');
+}, 'Case 3: write the launchers at the root — cast.sh|bat (PHP) and one per .py (Python).');
 
-// called back by hello.py, with the PHP in @liberation/
+// one hop of the relay: this runite writes its mark, then hands on to hello.py with the Python of @liberation/
+Chanter::cast('relay --hops --trail', function() {
+  $mark = 'php ' . PHP_VERSION . (str_starts_with(str_replace('\\', '/', PHP_BINARY), str_replace('\\', '/', LIBERATION)) ? '@liberation' : '@system');
+  $trail = trim((string) (Chanter::spell('trail') ?: '') . ' > ' . $mark, ' >');
+  $hops = (int) (Chanter::spell('hops') ?: 0);
+  $python = liberate_binary('python');
+  if ($hops <= 0 || $python === '') {
+    Whisper::echo($trail);
+    return;
+  }
+  [$exit, $output] = liberate_run(liberate_quote($python) . ' ' . liberate_quote(AETHER_REPO . '/hello.py') . ' relay ' . ($hops - 1) . ' ' . liberate_quote($trail));
+  Whisper::echo($output);
+}, 'Case 3: a relay PHP ⇄ Python (--hops), each hop on its runtime in @liberation/: the trail comes back.');
+
+// called back by hello.py
 Chanter::cast('hello --name', function() {
   Whisper::echo('hello ' . (Chanter::spell('name') ?: 'void') . ' — from the runite on php ' . PHP_VERSION . (str_starts_with(str_replace('\\', '/', PHP_BINARY), str_replace('\\', '/', LIBERATION)) ? ' (@liberation)' : ' (system)'));
 }, 'Answer, and say which PHP runs the runite.');
 
 
-/* BOTH CASES, CHECKED */
+/* THE THREE CASES, CHECKED */
 
 Chanter::cast('check', function() {
   $mark = fn( Bool $ok, String $label ) => Whisper::echo(($ok ? '{{COLOR-SUCCESS}} ✓ ' : '{{COLOR-DANGER}} ✗ ') . "{{text-default}}$label{{nl}}");
+  $inside = fn( String $path ) => str_starts_with(str_replace('\\', '/', $path), str_replace('\\', '/', LIBERATION));
   $php = liberate_binary('php');
   $python = liberate_binary('python');
-  $mark($php !== '', 'a PHP in use in @liberation/: ' . ($php ?: 'none — php cast runtime-php'));
-  $mark($python !== '', 'a Python in use in @liberation/: ' . ($python ?: 'none — php cast runtime-python'));
-  if ($python === '' || $php === '') {
-    return;
+  $composer = liberate_binary('composer');
+  $mark($php !== '', 'PHP in @liberation/: ' . ($php ?: 'none — php sentinel runtime-php'));
+  $mark($python !== '', 'Python in @liberation/: ' . ($python ?: 'none — php sentinel runtime-python'));
+  $mark($composer !== '', 'Composer in @liberation/: ' . ($composer ?: 'none — php sentinel runtime-composer'));
+
+  Whisper::echo("{{nl}}{{text-secondary}}Case 1 — the runite runs the runtimes of @liberation/ through Specter{{text-end}}{{nl}}");
+  if ($php !== '') {
+    [$code, $output] = liberate_run(liberate_quote($php) . ' -r ' . liberate_quote('echo PHP_BINARY, PHP_EOL, 6*7;'));
+    $lines = preg_split('/\R/', $output);
+    $mark($code === 0 && end($lines) === '42' && $inside($lines[0] ?? ''), "the PHP of @liberation/ answers 42, and it is that PHP that ran (exit $code)");
+  }
+  if ($python !== '') {
+    [$code, $output] = liberate_run(liberate_quote($python) . ' -c ' . liberate_quote('import sys; print(sys.executable); print(6*7)'));
+    $lines = preg_split('/\R/', $output);
+    $mark($code === 0 && end($lines) === '42' && $inside($lines[0] ?? ''), "the Python of @liberation/ answers 42, and it is that Python that ran (exit $code)");
   }
 
-  Whisper::echo("{{nl}}{{text-secondary}}Case 1 — the runite runs Python with Specter{{text-end}}{{nl}}");
-  [$code, $output] = liberate_run(liberate_quote($python) . ' -c ' . liberate_quote('import sys; print(sys.executable); print(6*7)'));
-  $lines = preg_split('/\R/', $output);
-  $mark($code === 0 && end($lines) === '42', "python -c answers 42 (exit $code)");
-  $mark(str_starts_with(str_replace('\\', '/', $lines[0] ?? ''), str_replace('\\', '/', LIBERATION)), 'the Python that ran is the one in @liberation/');
-  [$code, $output] = liberate_run(liberate_quote($python) . ' ' . liberate_quote(AETHER_REPO . '/hello.py'));
-  $mark($code === 0 && str_contains($output, 'liberated: yes'), 'hello.py at the root runs on it too');
+  Whisper::echo("{{nl}}{{text-secondary}}Case 2 — a package of @liberation/, run by the runite's own PHP{{text-end}}{{nl}}");
+  if ($composer !== '') {
+    [$code, $output] = liberate_run(liberate_quote(PHP_BINARY) . ' ' . liberate_quote($composer) . ' --version --no-ansi');
+    $mark($code === 0 && stripos($output, 'composer') !== false, 'composer.phar runs: ' . (preg_split('/\R/', $output)[0] ?? ''));
+    $mark(!$inside(PHP_BINARY) || $php === '', 'run by the PHP of this runite (' . PHP_BINARY . '), not by a runtime of @liberation/');
+    $mark(is_file('phar://' . $composer . '/bin/composer'), 'the package opens inside this PHP too (phar://…/bin/composer)');
+  }
 
-  Whisper::echo("{{nl}}{{text-secondary}}Case 2 — launchers: the runite and the .py both on @liberation/{{text-end}}{{nl}}");
+  Whisper::echo("{{nl}}{{text-secondary}}Case 3 — PHP ⇄ Python at one root, each on its runtime in @liberation/{{text-end}}{{nl}}");
+  if ($php === '' || $python === '') {
+    return;
+  }
   [$runite_launcher] = runtime_launcher(AETHER_FILE);
   [$python_launcher] = liberate_python_launcher(AETHER_REPO . '/hello.py');
   $mark($runite_launcher && $python_launcher, 'launchers written: ' . basename((string) $runite_launcher) . ', ' . basename((string) $python_launcher));
   $through = fn( $file ) => str_ends_with((string) $file, '.bat') ? liberate_quote((string) $file) : 'sh ' . liberate_quote((string) $file);
-  [$code, $output] = liberate_run($through($runite_launcher) . ' hello --name=launcher');
-  $mark($code === 0 && str_contains($output, '(@liberation)'), 'the runite through its launcher runs on the PHP in @liberation/');
-  [$code, $output] = liberate_run($through($python_launcher) . ' runite');
-  $mark($code === 0 && str_contains($output, 'liberated: yes'), 'hello.py through its launcher runs on the Python in @liberation/');
-  $mark(str_contains($output, 'hello python') && str_contains($output, '(@liberation)'), 'and calls the runite back with the PHP in @liberation/');
-  Whisper::echo("{{nl}}{{text-secondary}}$output{{text-end}}{{nl}}");
-}, 'Both cases, checked (needs a PHP and a Python in use in @liberation/).');
+  [$code, $output] = liberate_run($through($runite_launcher) . ' relay --hops=4');
+  $trail = trim((string) preg_replace('/\R?◇Version=.*$/u', '', preg_replace('/\e\[[0-9;]*[A-Za-z]/', '', $output)));
+  $steps = array_map('trim', explode('>', $trail));
+  $mark($code === 0 && count($steps) === 5, "a relay of 4 hops comes back with 5 marks (exit $code)");
+  $mark(count($steps) === 5 && count(array_filter($steps, fn($step) => str_ends_with($step, '@liberation'))) === 5, 'every hop ran on a runtime of @liberation/, none on the system');
+  Whisper::echo("{{text-secondary}}   $trail{{text-end}}{{nl}}");
+}, 'The three cases, checked.');
 
 
 #sentinel-codex

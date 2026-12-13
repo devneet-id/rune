@@ -1,0 +1,156 @@
+#!/usr/bin/env php
+<?php
+/**
+ * THE LIBERATION · sentinel — the runtimes kept next to the runite (devneet-id/rune#41)
+ *
+ * Liberation mode: every runtime lives in @liberation/<runtime>@<version>/ and liberation.json
+ * says which one is in use. This runite only manages them; the cases are in `cast`.
+ *
+ *   php sentinel runtime                          the runtimes kept, and the ones in use
+ *   php sentinel runtime-php [--version=8.3.14]   a PHP (static-php / windows.php.net) — or --from=local
+ *   php sentinel runtime-python [--version=3.12.7] [--url=<archive>]   a portable Python (python-build-standalone)
+ *   php sentinel runtime-composer [--version=2.8.3]   composer.phar, a package
+ *   php sentinel runtime-use --name=python@3.12.7 · php sentinel runtime-remove --name=python@3.12.7
+ */
+require_once __DIR__ . '/../../vendor/autoload.php';
+
+Rune\Ethereal::liberation();
+
+
+
+/**
+ * I N V O C A T I O N
+ */
+use Rune\Aether\Manifest as Aether;
+use Rune\Whisper\Manifest as Whisper;
+use Rune\Weaver\Manifest as Weaver;
+use Rune\Chanter\Manifest as Chanter;
+use Rune\Forger\Manifest as Forger;
+use Rune\Cipher\Manifest as Cipher;
+use Rune\Keeper\Manifest as Keeper;
+use Rune\Specter\Manifest as Specter;
+#sentinel-manifest
+
+Aether::ether()::essence()::entity();
+Whisper::ether()::essence()::entity();
+Weaver::ether()::essence()::entity();
+Chanter::ether()::essence()::entity();
+Forger::ether()::essence()::entity();
+Cipher::ether()::essence()::entity();
+Keeper::ether()::essence()::entity();
+Specter::ether()::essence()::entity();
+#sentinel-awaken
+
+
+
+/**
+ * I N C A N T A T I O N
+ */
+Aether::begin();
+Chanter::begin();
+Keeper::begin();
+
+// a runtime archive (Python ~150 MB unpacked) is opened by PharData in memory: no limit here
+ini_set('memory_limit', '-1');
+
+// the runtime functions of Sentinel (runtime_install, runtime_use, runtime_list, runtime_launcher, …)
+require_once dirname((new ReflectionClass(Rune\Ethereal::class))->getFileName()) . '/@runite/sentinel/runtime.php';
+
+// a portable Python: python-build-standalone ("install_only": one folder, python/ inside)
+const LIBERATE_PYTHON_RELEASE = '20241016';
+const LIBERATE_PYTHON_VERSION = '3.12.7';
+
+function liberate_python_url( String $version, String $os, String $arch ) {
+  $target = [
+    'windows'=> 'x86_64-pc-windows-msvc',
+    'linux'=> "$arch-unknown-linux-gnu",
+    'macos'=> "$arch-apple-darwin",
+  ][$os];
+  $release = LIBERATE_PYTHON_RELEASE;
+  return "https://github.com/astral-sh/python-build-standalone/releases/download/$release/cpython-$version+$release-$target-install_only.tar.gz";
+}
+
+// the binary of the runtime in use, inside @liberation/ — or '' when there is none
+function liberate_binary( String $runtime ) {
+  $version = runtime_record()[$runtime]['version'] ?? '';
+  if ($version === '') {
+    return '';
+  }
+  $path = runtime_path("$runtime@$version");
+  $candidates = [
+    'php'=> ['php.exe', 'php'],
+    'python'=> ['python.exe', 'bin/python3', 'bin/python'],
+    'composer'=> ['composer.phar'],
+  ][$runtime] ?? [];
+  foreach ($candidates as $file) {
+    if (is_file($path . $file)) {
+      return $path . $file;
+    }
+  }
+  return '';
+}
+
+/* MANAGEMENT — only inside @liberation/ */
+
+Chanter::cast('runtime', function() {
+  $record = runtime_record();
+  Whisper::echo("{{text-secondary}}Kept in @liberation/:{{nl}}");
+  foreach (runtime_list() as $name) {
+    [$runtime, $version] = runtime_name($name);
+    $use = (($record[$runtime]['version'] ?? '') === $version) ? ' {{text-success}}in use{{text-end}}' : '';
+    Whisper::echo("{{text-secondary}} ♦ {{text-default}}$name$use{{nl}}");
+  }
+  foreach (['php', 'python'] as $runtime) {
+    $binary = liberate_binary($runtime);
+    Whisper::echo("{{text-secondary}}$runtime: {{text-default}}" . ($binary !== '' ? substr($binary, strlen(AETHER_REPO) + 1) : '(none in use)') . "{{nl}}");
+  }
+}, 'The runtimes kept in @liberation/, and the binaries in use.');
+
+Chanter::cast('runtime-php --version --from', function() {
+  if (Chanter::spell('from') === 'local') {
+    [$path, $problem] = runtime_php_local();
+  } else {
+    $version = (string) (Chanter::spell('version') ?: PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.' . PHP_RELEASE_VERSION);
+    [$os, $arch] = runtime_target();
+    [$build, $problem] = runtime_php_find($version, $os, $arch);
+    [$path, $problem] = $build ? runtime_install('php', $build['version'], $build, $os, $arch) : [null, $problem];
+  }
+  Whisper::echo($path ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} PHP kept: " . basename(rtrim($path, '/')) . "{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
+}, 'Keep a PHP in @liberation/ (--version, default this one) — or --from=local: the PHP running now.');
+
+Chanter::cast('runtime-python --version --url', function() {
+  $version = (string) (Chanter::spell('version') ?: LIBERATE_PYTHON_VERSION);
+  [$os, $arch] = runtime_target();
+  $url = (string) (Chanter::spell('url') ?: liberate_python_url($version, $os, $arch));
+  Whisper::echo("{{COLOR-SECONDARY}}{{ICON-INFO}} python@$version for $os $arch: $url{{nl}}");
+  [$path, $problem] = runtime_install('python', $version, ['url'=> $url], $os, $arch);
+  if ($path && liberate_binary('python') === '') {
+    $problem = 'kept, but no python binary inside: ' . implode(', ', array_map('basename', glob($path . '*') ?: []));
+    $path = null;
+  }
+  Whisper::echo($path ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} Python kept: python@$version{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
+}, 'Keep a portable Python in @liberation/ (--version, --url for another archive).');
+
+Chanter::cast('runtime-composer --version --url', function() {
+  $version = (string) (Chanter::spell('version') ?: '2.8.3');
+  $url = (string) (Chanter::spell('url') ?: "https://getcomposer.org/download/$version/composer.phar");
+  [$os, $arch] = runtime_target();
+  [$path, $problem] = runtime_install('composer', $version, ['url'=> $url], $os, $arch);
+  Whisper::echo($path ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} Composer kept: composer@$version (a package, run by any PHP){{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
+}, 'Keep composer.phar in @liberation/ (--version, --url): a package, not a runtime.');
+
+Chanter::cast('runtime-use --name', function() {
+  [$record, $problem] = runtime_use((string) Chanter::spell('name'));
+  Whisper::echo($record ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} In use: " . Chanter::spell('name') . "{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} $problem{{nl}}");
+}, 'Make a kept runtime the one in use (--name=<runtime>@<version>).');
+
+Chanter::cast('runtime-remove --name', function() {
+  $name = (string) Chanter::spell('name');
+  Whisper::echo(runtime_remove($name) ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} Removed: $name{{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} Not in @liberation/: $name{{nl}}");
+}, 'Remove a runtime from @liberation/ (--name=<runtime>@<version>).');
+
+
+#sentinel-codex
+Keeper::end();
+Chanter::end();
+Aether::end();
