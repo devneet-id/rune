@@ -56,6 +56,9 @@ Aether::begin();
 Chanter::begin();
 Keeper::begin();
 
+// a runtime archive (Python ~150 MB unpacked) is opened by PharData in memory: no limit here
+ini_set('memory_limit', '-1');
+
 // the runtime functions of Sentinel (runtime_install, runtime_use, runtime_list, runtime_launcher, …)
 require_once dirname((new ReflectionClass(Rune\Ethereal::class))->getFileName()) . '/@runite/sentinel/runtime.php';
 
