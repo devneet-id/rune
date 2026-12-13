@@ -1,7 +1,7 @@
 <?php
 
 /*
- * ARISE
+ * MANIFEST
  * Represents the main static controller for this domain.
  */
 
@@ -11,20 +11,29 @@ class Manifest extends \Rune\Manifest {
 
   protected static $origin = __DIR__;
 
-  #NOTE: Asks the familiar (AI spirit) and returns its answer
-  public static function ask( Array|String $texts ) {
-    $return = minister_ask((array) $texts);
-
-    aether_arcane('Minister.manifest.ask');
-    return $return;
+  #NOTE: Binds to a target runite by its .echoes folder (.echoes/<runite>/): the runite file, or false.
+  public static function echoes( String $path ) {
+    return minister_echoes($path);
   }
 
-  #NOTE: Returns every answer collected from the familiar
-  public static function say() {
-    $return = minister_say();
+  #NOTE: Calls a cast of the target runite and gives its answer: [code, output, error, time, timeout].
+  public static function cast( String $chain, Int $timeout = MINISTER_TIMEOUT ) {
+    return minister_cast($chain, $timeout);
+  }
 
-    aether_arcane('Minister.manifest.say');
-    return $return;
+  #NOTE: Reads the souls of the target runite: all, or one by name.
+  public static function soul( String $name = '' ) {
+    return minister_soul($name);
+  }
+
+  #NOTE: Reads an item of the target .echoes (cast, soul, rune, …) under a shared lock; null when missing.
+  public static function item( String $name ) {
+    return minister_read($name);
+  }
+
+  #NOTE: The casts the target runite offers (from its rune.json).
+  public static function casts() {
+    return minister_casts();
   }
 
 }
