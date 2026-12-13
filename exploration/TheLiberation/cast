@@ -1,0 +1,11 @@
+# The Cast mode Liberation
+
+buatkan runite mode liberation disini
+fungsikan ini sebagai management runtime jadi ada
+chanter untuk management runtime di dalam folder @liberation saja.
+
+runtime ringan untuk uji coba adalah PHP & PYTHON.
+
+casenya uji:
+  1. kita akan coba php:runite menjalankan code python pakai rune:specter yang mengambil python dari dalam @liberation.
+  2. lebih expert kedua file runite dan .py di root memakai runtime yang ada di dalam @liberation 
