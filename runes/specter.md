@@ -111,7 +111,7 @@ Globals — state that changes as the flow goes on.
 - `loop($tick, sleep: 100, stop: null, beat: 5, title: 'loop')` — a pause between ticks, stops on `stop($ticks)`, on a tick that returns `false` or on a glitch; it keeps a heartbeat soul `beat:<title>` = `{at, ticks, pid}`.
 - `run($cmd, timeout: 900, log: '', onBeat: null, beat: 5)` — stdout and stderr go to the log as they come; past the timeout the command itself is stopped; returns `['code', 'timeout', 'time']`.
 - Souls are written under Keeper's lock (`keeper_item_update()`), so processes writing souls at once lose none; reading a soul no longer writes `soul.json`.
-- Detach, alive and kill are trialled on Linux only — Windows and macOS are written, not yet confirmed ([Known Issues](../acts/4-the-beyond/known-issues.md)).
+- Detach, alive and kill are confirmed on Linux and Windows (devneet-id/rune#59); macOS is written, not run yet ([Known Issues](../acts/4-the-beyond/known-issues.md)).
 - The soul lives in `.echoes/<runite>/soul.json`, so Keeper must be engraved. One argument reads (`false` when not there), a second one writes whatever it is, `null` removes (devneet-id/rune#46, 1.21.140).
 
 ---

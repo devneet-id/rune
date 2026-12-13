@@ -35,6 +35,6 @@ Fixed in 1.21.123 (devneet-id/rune#38): shard paths with `\` on Windows — the 
 
 ## Not tested yet
 - Specter on macOS (Terminal via `osascript`) — written, never run on a Mac.
-- Specter detach / `alive` / `kill` on Windows (`Start-Process`, `tasklist`, `taskkill`) and on macOS without `setsid` — written, trialled on Linux only.
+- Specter detach / `alive` / `kill` on macOS without `setsid` — written, never run. **Confirmed on Linux and Windows** (20/20 each, devneet-id/rune#59); a Mac (or other OS) developer is welcome to run `serve-beyond-the-runite` and contribute.
 - Minister against a real familiar (URL + token).
 - The trials (`dev` branch) run on Linux (the agent's bench) and on Windows (the administrator's, 199/199 on 1.21.133); on 1.21.142 the 320 trials (24 scenarios) pass on Linux; macOS not yet.

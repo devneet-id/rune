@@ -52,6 +52,6 @@ Chanter::cast('job --cmd', function() {
 ## Traps
 - Keeper must be engraved (`Keeper::begin()` / `Keeper::end()`): without `.echoes`, there is no `cast.json` and no soul.
 - A tick that never returns blocks the loop: keep one tick short.
-- Trialled on Linux. Windows and macOS are written, not confirmed yet — see [Known Issues](../acts/4-the-beyond/known-issues.md).
+- Confirmed on Linux and Windows (devneet-id/rune#59). macOS is written, not run yet — see [Known Issues](../acts/4-the-beyond/known-issues.md).
 
 Scenario: `serve-beyond-the-runite` on the `dev` branch.
