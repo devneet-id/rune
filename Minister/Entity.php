@@ -82,34 +82,42 @@ function minister_cast( String $chain, Int $timeout = MINISTER_TIMEOUT ) {
   $command = array_merge([PHP_BINARY, $runite], $words);
   // machine output: no colour (NO_COLOR); the footer is taken off below
   $env = array_merge(getenv(), ['NO_COLOR'=> '1']);
+  // stdout and stderr go to files, not pipes: a pipe on Windows can not be read without waiting,
+  // so the timeout would never be checked (Specter::run does the same)
+  $files = [tempnam(sys_get_temp_dir(), 'minister-out-'), tempnam(sys_get_temp_dir(), 'minister-err-')];
   $start = microtime(true);
-  $process = proc_open($command, [1=> ['pipe', 'w'], 2=> ['pipe', 'w']], $pipes, dirname($runite), $env);
+  $process = proc_open($command, [0=> ['pipe', 'r'], 1=> ['file', $files[0], 'w'], 2=> ['file', $files[1], 'w']], $pipes, dirname($runite), $env);
   if (!is_resource($process)) {
+    array_map('unlink', $files);
     return ['code'=> -1, 'output'=> '', 'error'=> 'the runite could not start', 'time'=> 0, 'timeout'=> false];
   }
-  stream_set_blocking($pipes[1], false);
-  stream_set_blocking($pipes[2], false);
-  $output = $error = '';
+  fclose($pipes[0]);
   $stopped = false;
-  do {
-    $output .= (string) stream_get_contents($pipes[1]);
-    $error .= (string) stream_get_contents($pipes[2]);
+  $code = -1;
+  while (true) {
     $status = proc_get_status($process);
-    if ($status['running'] && microtime(true) - $start > $timeout) {
-      proc_terminate($process);
-      $stopped = true;
+    if (!$status['running']) {
+      $code = (int) $status['exitcode'];
       break;
     }
-    if ($status['running']) {
-      usleep(20000);
+    if (microtime(true) - $start >= $timeout) {
+      $stopped = true;
+      proc_terminate($process, 15);
+      $deadline = microtime(true) + 2;
+      while (proc_get_status($process)['running'] && microtime(true) < $deadline) {
+        usleep(50000);
+      }
+      if (proc_get_status($process)['running']) {
+        proc_terminate($process, 9);
+      }
+      break;
     }
-  } while ($status['running']);
-  $output .= (string) stream_get_contents($pipes[1]);
-  $error .= (string) stream_get_contents($pipes[2]);
-  fclose($pipes[1]);
-  fclose($pipes[2]);
-  $code = proc_close($process);
-  $code = ($status['running'] ?? true) ? $code : $status['exitcode'];
+    usleep(20000);
+  }
+  proc_close($process);
+  $output = (string) @file_get_contents($files[0]);
+  $error = (string) @file_get_contents($files[1]);
+  array_map('unlink', $files);
   return [
     'code'=> $stopped ? -1 : (int) $code,
     'output'=> minister_clean($output),
