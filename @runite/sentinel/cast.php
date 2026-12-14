@@ -71,7 +71,7 @@ Chanter::cast(
     }
 
     // main hall of the sentinel
-    $spells = ['altar', 'inspect', 'gitignore', 'evolution', 'federation', 'liberation', 'runite-insert', 'runite-remove', 'runic-create', 'runic-delete', 'phantasm-upgrade', 'phantasm-repair', 'runtime-install', 'runtime-url', 'runtime-list', 'runtime-use', 'runtime-remove', 'runtime-launcher', 'test'];
+    $spells = ['altar', 'inspect', 'gitignore', 'evolution', 'federation', 'liberation', 'runite-insert', 'runite-remove', 'runic-create', 'runic-delete', 'phantasm-upgrade', 'phantasm-repair', 'runtime-install', 'runtime-oath', 'runtime-url', 'runtime-list', 'runtime-use', 'runtime-remove', 'runtime-launcher', 'test'];
     $asked = array_filter($spells, fn($spell) => Chanter::spell($spell) !== false);
     if (!$asked) {
       $template = Weaver::item(__DIR__ . '/header.txt');
@@ -859,10 +859,11 @@ Chanter::cast(
     /*
     * LIBERATION (liberation mode only: the runtimes in @liberation/)
     * --runtime-install[=php@<version>] [--os=windows|linux|macos] [--arch=x86_64|aarch64] [--from=local]
+    * --runtime-oath [--os=] [--arch=]   (every runtime of @liberation/oath.json, bound on this machine)
     * --runtime-url=<archive url> --name=<runtime>@<version> [--sha256=<hash>]
     * --runtime-list · --runtime-use=<runtime>@<version> · --runtime-remove=<runtime>@<version> · --runtime-launcher
     * */
-    $runtime_spells = ['runtime-install', 'runtime-url', 'runtime-list', 'runtime-use', 'runtime-remove', 'runtime-launcher'];
+    $runtime_spells = ['runtime-install', 'runtime-oath', 'runtime-url', 'runtime-list', 'runtime-use', 'runtime-remove', 'runtime-launcher'];
     foreach ($runtime_spells as $liberation_spell) {
       if (Chanter::spell($liberation_spell) && !defined('LIBERATION')) {
         Whisper::echo("{{COLOR-DANGER}}{{ICON-WARNING}} --$liberation_spell needs The Liberation of Forte: php " . AETHER_FILE . " sentinel --liberation {{nl}}");
@@ -921,6 +922,22 @@ Chanter::cast(
       $runtime_kept('php@' . $build['version'], $path);
     }
 
+    /* RUNTIME OATH: every runtime oath.json asks for, bound on this machine (a kept one, or fetched now) */
+    if (Chanter::spell('runtime-oath')) {
+      Whisper::clear();
+      Whisper::echo("SENTINEL {{color-danger}}::{{color-end}} Runtime Oath\n");
+      if (!runtime_oath()) {
+        Whisper::echo("{{COLOR-SECONDARY}}{{ICON-INFO}} @liberation/oath.json asks for nothing yet: --runtime-install writes it {{nl}}");
+        return;
+      }
+      $kept = true;
+      foreach (runtime_oath_keep($value('os'), $value('arch')) as [$runtime, $asked, $state, $note]) {
+        $kept = $kept && $state !== 'problem';
+        Whisper::echo(($state === 'problem' ? "{{COLOR-DANGER}}{{ICON-WARNING}}" : "{{COLOR-SUCCESS}}{{ICON-SUCCESS}}") . " $runtime@$asked: " . ($state === 'problem' ? $note : "$state ($note)") . " {{nl}}");
+      }
+      Whisper::echo($kept ? "{{COLOR-SUCCESS}}{{ICON-SUCCESS}} The oath is kept on this machine {{nl}}" : "{{COLOR-DANGER}}{{ICON-WARNING}} The oath is not kept yet {{nl}}");
+    }
+
     /* RUNTIME URL: any runtime, from a link to its archive (zip, tar.gz, tar.bz2, tar) or a single file */
     if (Chanter::spell('runtime-url')) {
       Whisper::clear();
@@ -951,19 +968,27 @@ Chanter::cast(
       }
       Whisper::echo("{{text-secondary}} ◆ {{text-default}}any other {{text-secondary}}— from a link: --runtime-url=<archive url> --name=<runtime>@<version>{{nl}}{{nl}}");
 
-      $record = runtime_record();
+      $record = runtime_bond();
+      $oath = runtime_oath();
       $list = runtime_list();
       Whisper::echo("{{text-secondary}}Kept in @liberation/:{{nl}}");
       foreach ($list as $name) {
         [$runtime, $version] = runtime_name($name);
         $use = $record[$runtime] ?? [];
         $mark = (($use['version'] ?? '') === $version) ? " {{text-success}}in use ({$use['os']} {$use['arch']}){{text-end}}" : '';
+        $mark .= runtime_oath_kept(runtime_oath_version($oath[$runtime] ?? null), $version) ? " {{text-secondary}}· the oath{{text-end}}" : '';
         Whisper::echo("{{text-secondary}} ♦ {{text-default}}$name$mark{{nl}}");
       }
       Whisper::echo(count($list) . " runtime(s) in @liberation/{{nl}}");
+      foreach ($oath as $runtime=>$entry) {
+        $asked = runtime_oath_version($entry);
+        if (!runtime_oath_kept($asked, (string) ($record[$runtime]['version'] ?? ''))) {
+          Whisper::echo("{{COLOR-WARNING}}{{ICON-WARNING}} The oath asks for $runtime@$asked, not bound here: --runtime-oath {{nl}}");
+        }
+      }
     }
 
-    /* RUNTIME USE: which kept runtime is the one in use (liberation.json, the launcher, the relic) */
+    /* RUNTIME USE: which kept runtime is the one in use (bond.json and oath.json, the launcher, the relic) */
     if (Chanter::spell('runtime-use')) {
       Whisper::clear();
       Whisper::echo("SENTINEL {{color-danger}}::{{color-end}} Runtime Use\n");
