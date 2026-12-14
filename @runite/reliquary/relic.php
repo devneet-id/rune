@@ -110,10 +110,16 @@ function reliquary_relic_make() {
   ]);
 
   // liberation: the PHP runtime this runite runs on travels as a name (php@<version>), never as files
-  if (defined('LIBERATION') && file_exists(LIBERATION . 'liberation.json')) {
-    $liberation = json_decode((string) file_get_contents(LIBERATION . 'liberation.json'), true);
-    if (!empty($liberation['php']['version'])) {
-      $format .= "\n  ::runtime=php@" . $liberation['php']['version'];
+  // (the bond holds the exact one; the oath, or an old liberation.json, when nothing is bound here)
+  if (defined('LIBERATION')) {
+    foreach (['bond.json', 'oath.json', 'liberation.json'] as $liberation_file) {
+      $liberation = file_exists(LIBERATION . $liberation_file) ? json_decode((string) file_get_contents(LIBERATION . $liberation_file), true) : null;
+      $liberation_php = is_array($liberation) ? ($liberation['php'] ?? '') : '';
+      $liberation_php = is_array($liberation_php) ? (string) ($liberation_php['version'] ?? '') : (string) $liberation_php;
+      if ($liberation_php !== '') {
+        $format .= "\n  ::runtime=php@" . $liberation_php;
+        break;
+      }
     }
   }
 

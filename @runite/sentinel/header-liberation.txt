@@ -4,6 +4,9 @@
 {{text-secondary}} ♦ {{color-info}}{{php}} {{AETHER-FILE}}{{text-end}} sentinel --runtime-install {{text-success}}{{icon-success}}
   {{text-secondary}}≈ Take a runtime Rune knows: php@<version> (--os=, --arch=, --from=local)
 
+{{text-secondary}} ♦ {{color-info}}{{php}} {{AETHER-FILE}}{{text-end}} sentinel --runtime-oath {{text-success}}{{icon-success}}
+  {{text-secondary}}≈ Keep the oath here: take every runtime oath.json asks for (--os=, --arch=)
+
 {{text-secondary}} ♦ {{color-info}}{{php}} {{AETHER-FILE}}{{text-end}} sentinel --runtime-url {{text-success}}{{icon-success}}
   {{text-secondary}}≈ Take any runtime from a link: <archive url> --name=<runtime>@<version> (--sha256=)
 
@@ -14,7 +17,7 @@
   {{text-secondary}}≈ Make a kept runtime the one in use: <runtime>@<version>
 
 {{text-secondary}} ♦ {{color-info}}{{php}} {{AETHER-FILE}}{{text-end}} sentinel --runtime-remove {{text-success}}{{icon-success}}
-  {{text-secondary}}≈ Remove a runtime: <runtime>@<version>
+  {{text-secondary}}≈ Remove a runtime from this machine: <runtime>@<version> (the oath stays)
 
 {{text-secondary}} ♦ {{color-info}}{{php}} {{AETHER-FILE}}{{text-end}} sentinel --runtime-launcher {{text-success}}{{icon-success}}
   {{text-secondary}}≈ Write <runite>.bat / <runite>.sh to run this runite with the PHP in use

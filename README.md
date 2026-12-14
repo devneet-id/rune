@@ -215,6 +215,7 @@ php cast sentinel --liberation
 php cast sentinel --runtime-install                 # the same PHP version you run now, downloaded
 php cast sentinel --runtime-install --from=local    # copy the PHP you run now
 php cast sentinel --runtime-install=php@8.3 --os=windows
+php cast sentinel --runtime-oath                    # a fresh clone: every runtime oath.json asks for
 php cast sentinel --runtime-url=https://example.com/node-v22.tar.gz --name=node@22 [--sha256=<hash>]
 php cast sentinel --runtime-list                    # what Rune knows, what you keep
 php cast sentinel --runtime-use=php@8.3.36          # make a kept runtime the one in use
@@ -222,7 +223,11 @@ php cast sentinel --runtime-remove=php@8.3.36
 php cast sentinel --runtime-launcher                # writes cast.bat (Windows) or cast.sh
 ```
 
-Runtimes land in `@liberation/<runtime>@<version>/` and `@liberation/liberation.json` records the one in use for each runtime. Rune knows **php**: Windows builds come from windows.php.net (checked by sha256), Linux and macOS builds from static-php (`dl.static-php.dev`, give the full version, e.g. `php@8.3.14`). Anything else comes from a link with `--runtime-url` (zip, tar.gz, tar.bz2, tar, or a single file). Downloads show a progress bar.
+Runtimes land in `@liberation/<runtime>@<version>/`. Two files record them:
+- `@liberation/oath.json` is what your root asks for, a version for each runtime (`"php": "8.3"`; a runtime from a link also keeps its link for each OS). It travels with your repository: after a fresh clone, `--runtime-oath` takes everything it asks for.
+- `@liberation/bond.json` is what this machine holds: the exact version, OS, architecture, source, sha256 and binary. It stays on the machine and names no path, host or user of it.
+
+Rune writes `@liberation/.gitignore`, so only `oath.json`, `README.md` and `php.d/` travel. Each PHP gets a base `php.ini` from Rune. Your own settings go in `@liberation/php.d/*.ini`, which the launcher reads after the base, so they survive a change of version. An older `liberation.json` becomes `oath.json` and `bond.json` the first time Sentinel reads it. Rune knows **php**: Windows builds come from windows.php.net (checked by sha256), Linux and macOS builds from static-php (`dl.static-php.dev`, give the full version, e.g. `php@8.3.14`). Anything else comes from a link with `--runtime-url` (zip, tar.gz, tar.bz2, tar, or a single file). Downloads show a progress bar.
 
 The launcher runs your runite with the PHP in use, and a relic made in liberation mode records it (`::runtime=php@<version>`), so whoever opens it knows which PHP to fetch.
 
