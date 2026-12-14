@@ -1,0 +1,226 @@
+#!/usr/bin/env php
+<?php
+/*
+ * SCENARIO — LIBERATE RUNTIMES
+ * The Liberation of Forte (devneet-id/rune#69): @liberation/ keeps an oath and a bond.
+ *   oath.json  what the root asks for (runtime → version, links per OS for a runtime from a link) — travels
+ *   bond.json  what this machine holds (exact version, os, arch, source, sha256, binary) — stays, names no path of the machine
+ *   php.d/     the php.ini of the user, read after the base php.ini of Rune by the launcher — travels
+ * Offline: a PHP built-in server stands in for static-php / windows.php.net, and serves a PHP build made from
+ * the PHP running this trial. Sentinel edits the runite that casts it, so the trial works on a probe in .proof/.
+ * Runes: Aether, Whisper, Weaver, Chanter, Forger.
+ *
+ *   php cast test
+ */
+require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/../trial.php';
+
+use Rune\Aether\Manifest as Aether;
+use Rune\Whisper\Manifest as Whisper;
+use Rune\Weaver\Manifest as Weaver;
+use Rune\Chanter\Manifest as Chanter;
+use Rune\Forger\Manifest as Forger;
+#sentinel-manifest
+Aether::ether()::essence()::entity();
+Whisper::ether()::essence()::entity();
+Weaver::ether()::essence()::entity();
+Chanter::ether()::essence()::entity();
+Forger::ether()::essence()::entity();
+#sentinel-awaken
+
+Aether::begin();
+Chanter::begin();
+
+// the runtime archives open in memory (a Windows PHP folder is tens of MB)
+ini_set('memory_limit', '-1');
+
+const LIBERATE_WINDOWS = PHP_OS_FAMILY === 'Windows';
+
+// the PHP this trial runs on, as a build of the stand-in server: [version, archive name, sha256]
+function liberate_build( String $folder ) {
+  $version = preg_replace('/[^0-9.].*$/', '', PHP_VERSION);
+  if (LIBERATE_WINDOWS) {
+    // php.exe with its DLLs and ext/, without the php.ini of this machine (Rune writes its own)
+    $name = "php-$version-nts-Win32-" . (version_compare(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '8.4', '>=') ? 'vs17' : 'vs16') . '-x64.zip';
+    $zip = new PharData("$folder/$name", 0, null, Phar::ZIP);
+    $from = dirname(realpath(PHP_BINARY)) . DIRECTORY_SEPARATOR;
+    $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS));
+    foreach ($items as $item) {
+      $inside = str_replace('\\', '/', substr($item->getPathname(), strlen($from)));
+      if (!str_starts_with(basename($inside), 'php.ini')) {
+        $zip->addFile($item->getPathname(), $inside);
+      }
+    }
+    unset($zip);
+    $sha256 = hash_file('sha256', "$folder/$name");
+    $branch = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+    $vs = str_contains($name, 'vs17') ? 'vs17' : 'vs16';
+    file_put_contents("$folder/releases.json", json_encode([$branch=> ['version'=> $version, "nts-$vs-x64"=> ['zip'=> ['path'=> $name, 'sha256'=> $sha256]]]]));
+    return [$version, $name, $sha256];
+  }
+  $arch = in_array(strtolower(php_uname('m')), ['aarch64', 'arm64']) ? 'aarch64' : 'x86_64';
+  $os = PHP_OS_FAMILY === 'Darwin' ? 'macos' : 'linux';
+  $name = "php-$version-cli-$os-$arch.tar.gz";
+  $tar = new PharData("$folder/php.tar");
+  $tar->addFile(realpath(PHP_BINARY), 'php');
+  $tar->compress(Phar::GZ);
+  unset($tar);
+  Phar::unlinkArchive("$folder/php.tar");
+  rename("$folder/php.tar.gz", "$folder/$name");
+  return [$version, $name, hash_file('sha256', "$folder/$name")];
+}
+
+// the stand-in server: php -S on a free port, serving $folder → [process, url]
+function liberate_serve( String $folder ) {
+  $port = 0;
+  $socket = stream_socket_server('tcp://127.0.0.1:0');
+  if ($socket) {
+    $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1);
+    fclose($socket);
+  }
+  $process = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $folder], [1=> ['file', $folder . '/../server.log', 'a'], 2=> ['file', $folder . '/../server.log', 'a']], $pipes);
+  for ($try = 0; $try < 50; $try++) {
+    $up = @fsockopen('127.0.0.1', $port, $code, $message, 0.2);
+    if ($up) {
+      fclose($up);
+      break;
+    }
+    usleep(100000);
+  }
+  return [$process, "http://127.0.0.1:$port"];
+}
+
+// a probe runite in liberation mode, its PHP builds taken from the stand-in server, with a cast that reads its php.ini
+function liberate_probe( String $url ) {
+  $blank = (string) file_get_contents(\Rune\Ethereal::$runite . 'awakening/blank.txt');
+  $head = 'require_once ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ";\n"
+    . "Rune\\Ethereal::liberation();\n"
+    . "const RUNTIME_PHP_STATIC = '$url';\nconst RUNTIME_PHP_WINDOWS = '$url';";
+  $runite = str_replace("require_once __DIR__ . '/vendor/autoload.php';", $head, $blank);
+  $runite = str_replace("#sentinel-manifest", "use Rune\\Forger\\Manifest as Forger;\n#sentinel-manifest", $runite);
+  $runite = str_replace("#sentinel-awaken", "Forger::ether()::essence()::entity();\n#sentinel-awaken", $runite);
+  $runite = str_replace("#sentinel-codex", "Chanter::cast('ini', function() {\n  Whisper::echo(ini_get('memory_limit') . '|' . str_replace('\\\\', '/', (string) php_ini_loaded_file()));\n});\n#sentinel-codex", $runite);
+  $probe = trial_proof('liberate/root/cast');
+  mkdir(dirname($probe), 0777, true);
+  file_put_contents($probe, $runite);
+  return $probe;
+}
+
+// casts the probe in its own process (with the PHP of this trial) and returns its plain output
+function liberate_cast( String $probe, String $spells ) {
+  return trial_plain((string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($probe) . ' ' . $spells . ' 2>&1'));
+}
+
+// runs the probe through its launcher (the PHP of @liberation/)
+function liberate_launch( String $probe, String $spells ) {
+  $launcher = LIBERATE_WINDOWS ? '"' . dirname($probe) . '\\cast.bat"' : 'sh ' . escapeshellarg(dirname($probe) . '/cast.sh');
+  return trial_plain((string) shell_exec($launcher . ' ' . $spells . ' 2>&1'));
+}
+
+function liberate_json( String $file ) {
+  $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+  return is_array($data) ? $data : [];
+}
+
+
+Chanter::cast('test', function() {
+  trial_proof_clean('liberate');
+  $serve = trial_proof('liberate/serve');
+  mkdir($serve . '/tool/1.0.0', 0777, true);
+  file_put_contents($serve . '/tool/1.0.0/tool', "a runtime from a link\n");
+  [$version, $archive, $sha256] = liberate_build($serve);
+  [$server, $url] = liberate_serve($serve);
+  $probe = liberate_probe($url);
+  $root = dirname($probe);
+  $liberation = $root . '/@liberation/';
+  $short = implode('.', array_slice(explode('.', $version), 0, 2));
+
+  trial_section("Install a PHP (sentinel --runtime-install=php@$version), from the stand-in of " . (LIBERATE_WINDOWS ? 'windows.php.net' : 'static-php'));
+  $said = liberate_cast($probe, "sentinel --runtime-install=php@$version");
+  trial("Sentinel keeps php@$version", str_contains($said, "Runtime kept: @liberation/php@$version"));
+  $oath = liberate_json($liberation . 'oath.json');
+  $bond = liberate_json($liberation . 'bond.json');
+  trial('oath.json asks for it', ($oath['php'] ?? '') === $version);
+  trial('bond.json holds it: version, os, arch, source', ($bond['php']['version'] ?? '') === $version && !empty($bond['php']['os']) && !empty($bond['php']['arch']) && str_ends_with((string) ($bond['php']['source'] ?? ''), $archive));
+  trial('bond.json keeps the sha256 of what was fetched', ($bond['php']['sha256'] ?? '') === $sha256);
+  trial('bond.json names the binary inside @liberation/', ($bond['php']['binary'] ?? '') === "php@$version/" . (LIBERATE_WINDOWS ? 'php.exe' : 'php'));
+  $text = (string) @file_get_contents($liberation . 'bond.json');
+  $machine = [str_replace('\\', '/', $root), str_replace('/', '\\\\', $root), str_replace('/', '\\', $root), (string) php_uname('n'), (string) get_current_user()];
+  trial('bond.json names no path, host or user of this machine', $text !== '' && !array_filter($machine, fn($trace) => strlen($trace) > 2 && stripos($text, $trace) !== false) && !preg_match('#"(/|[A-Za-z]:\\\\\\\\)#', $text));
+  trial('the base php.ini of Rune is written in php@' . $version . '/', str_contains((string) @file_get_contents($liberation . "php@$version/php.ini"), 'the base php.ini of Rune'));
+
+  trial_section('What travels (@liberation/.gitignore)');
+  $ignore = (string) @file_get_contents($liberation . '.gitignore');
+  trial('Rune writes @liberation/.gitignore: everything stays home', str_contains($ignore, "\n*\n"));
+  trial('but the oath, README.md and php.d/ travel', str_contains($ignore, '!oath.json') && str_contains($ignore, '!README.md') && str_contains($ignore, '!php.d/'));
+  // as git sees it: a repository at the root of the probe
+  shell_exec('git -C ' . escapeshellarg($root) . ' init -q 2>&1');
+  $ignored = fn( String $path ) => trim((string) shell_exec('git -C ' . escapeshellarg($root) . ' check-ignore ' . escapeshellarg($path) . ' 2>&1')) === $path;
+  trial('git: bond.json and the runtime stay home, the oath and php.d/ travel', $ignored("@liberation/bond.json") && $ignored("@liberation/php@$version/php.ini") && !$ignored('@liberation/oath.json') && !$ignored('@liberation/php.d/user.ini') && !$ignored('@liberation/README.md'));
+  trial('php.d/ is there for the user', is_dir($liberation . 'php.d'));
+
+  trial_section('The php.ini of the user (php.d/), through the launcher');
+  $said = liberate_cast($probe, 'sentinel --runtime-launcher');
+  $launcher = (string) @file_get_contents($root . (LIBERATE_WINDOWS ? '/cast.bat' : '/cast.sh'));
+  trial('the launcher reads the base php.ini (-c) and adds php.d/ (PHP_INI_SCAN_DIR)', str_contains($launcher, '-c ') && str_contains($launcher, 'PHP_INI_SCAN_DIR') && str_contains($launcher, 'php.d'));
+  file_put_contents($liberation . 'php.d/user.ini', "memory_limit = 321M\n");
+  [$limit, $loaded] = explode('|', trim(explode("\n", liberate_launch($probe, 'ini'))[0]) . '|');
+  trial('the runite runs on the base php.ini of Rune', str_ends_with($loaded, "@liberation/php@$version/php.ini"));
+  trial('and the setting of the user in php.d/ wins over it (memory_limit 321M)', $limit === '321M');
+
+  trial_section('A runtime from a link (sentinel --runtime-url)');
+  [$os] = liberate_os();
+  $said = liberate_cast($probe, "sentinel --runtime-url=$url/tool/1.0.0/tool --name=tool@1.0.0");
+  $oath = liberate_json($liberation . 'oath.json');
+  trial('Sentinel keeps tool@1.0.0', str_contains($said, 'Runtime kept: @liberation/tool@1.0.0'));
+  trial("the oath keeps its link for $os", ($oath['tool']['version'] ?? '') === '1.0.0' && ($oath['tool']['url'][$os] ?? '') === "$url/tool/1.0.0/tool");
+
+  trial_section('A fresh clone keeps the oath (sentinel --runtime-oath)');
+  $oath['php'] = $short;
+  file_put_contents($liberation . 'oath.json', json_encode($oath, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+  // what a clone brings: only what .gitignore lets through
+  foreach (array_diff(scandir($liberation), ['.', '..', '.gitignore', 'README.md', 'oath.json', 'php.d']) as $item) {
+    is_dir($liberation . $item) ? Forger::clean($liberation . $item, true) : unlink($liberation . $item);
+    @rmdir($liberation . $item);
+  }
+  trial('the clone holds no runtime and no bond', !is_dir($liberation . "php@$version") && !is_file($liberation . 'bond.json'));
+  $said = liberate_cast($probe, 'sentinel --runtime-oath');
+  $bond = liberate_json($liberation . 'bond.json');
+  trial("php@$short is kept by php@$version, fetched now", str_contains($said, "php@$short: installed (php@$version)") && ($bond['php']['version'] ?? '') === $version);
+  trial('the runtime from a link comes back from its link', str_contains($said, 'tool@1.0.0: installed') && is_file($liberation . 'tool@1.0.0/tool'));
+  trial('the oath stays as written (php ' . $short . ')', (liberate_json($liberation . 'oath.json')['php'] ?? '') === $short);
+  trial('Sentinel says the oath is kept', str_contains($said, 'The oath is kept on this machine'));
+  $said = liberate_cast($probe, 'sentinel --runtime-oath');
+  trial('a second time, all is already bound', str_contains($said, "php@$short: bound") && str_contains($said, 'tool@1.0.0: bound'));
+  liberate_cast($probe, 'sentinel --runtime-launcher');
+  trial('the php.d/ of the user came with the clone and still wins', explode('|', liberate_launch($probe, 'ini'))[0] === '321M');
+
+  trial_section('Remove a runtime from this machine (sentinel --runtime-remove)');
+  $said = liberate_cast($probe, 'sentinel --runtime-remove=tool@1.0.0');
+  trial('the folder goes, the bond lets it go', !is_dir($liberation . 'tool@1.0.0') && !isset(liberate_json($liberation . 'bond.json')['tool']));
+  trial('the oath still asks for it', isset(liberate_json($liberation . 'oath.json')['tool']));
+  trial('--runtime-list says it is not bound here', str_contains(liberate_cast($probe, 'sentinel --runtime-list'), 'The oath asks for tool@1.0.0, not bound here'));
+
+  trial_section('An old liberation.json becomes oath.json and bond.json');
+  unlink($liberation . 'oath.json');
+  unlink($liberation . 'bond.json');
+  file_put_contents($liberation . 'liberation.json', json_encode(['updated'=> '2026-12-01T00:00:00Z', 'php'=> ['version'=> $version, 'os'=> $os, 'arch'=> 'x86_64', 'source'=> 'kept']]));
+  liberate_cast($probe, 'sentinel --runtime-list');
+  trial('liberation.json is gone', !is_file($liberation . 'liberation.json'));
+  trial('its versions are the oath', (liberate_json($liberation . 'oath.json')['php'] ?? '') === $version);
+  trial('the rest is the bond, with the binary found', (liberate_json($liberation . 'bond.json')['php']['binary'] ?? '') === "php@$version/" . (LIBERATE_WINDOWS ? 'php.exe' : 'php'));
+
+  proc_terminate($server);
+  proc_close($server);
+  trial_report();
+}, 'Trial of this scenario.');
+
+// the OS name Sentinel uses for this machine
+function liberate_os() {
+  return [LIBERATE_WINDOWS ? 'windows' : (PHP_OS_FAMILY === 'Darwin' ? 'macos' : 'linux')];
+}
+
+
+#sentinel-codex
+Chanter::end();
+Aether::end();

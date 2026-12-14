@@ -72,7 +72,7 @@ function liberate_python_url( String $version, String $os, String $arch ) {
 
 // the binary of the runtime in use, inside @liberation/ — or '' when there is none
 function liberate_binary( String $runtime ) {
-  $version = runtime_record()[$runtime]['version'] ?? '';
+  $version = runtime_bond()[$runtime]['version'] ?? '';
   if ($version === '') {
     return '';
   }
@@ -93,12 +93,15 @@ function liberate_binary( String $runtime ) {
 /* MANAGEMENT — only inside @liberation/ */
 
 Chanter::cast('runtime', function() {
-  $record = runtime_record();
+  $record = runtime_bond();
   Whisper::echo("{{text-secondary}}Kept in @liberation/:{{nl}}");
   foreach (runtime_list() as $name) {
     [$runtime, $version] = runtime_name($name);
     $use = (($record[$runtime]['version'] ?? '') === $version) ? ' {{text-success}}in use{{text-end}}' : '';
     Whisper::echo("{{text-secondary}} ♦ {{text-default}}$name$use{{nl}}");
+  }
+  foreach (runtime_oath() as $runtime=>$entry) {
+    Whisper::echo("{{text-secondary}}oath: {{text-default}}$runtime@" . runtime_oath_version($entry) . "{{nl}}");
   }
   foreach (['php', 'python'] as $runtime) {
     $binary = liberate_binary($runtime);

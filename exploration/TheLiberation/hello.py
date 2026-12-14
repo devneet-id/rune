@@ -14,10 +14,9 @@ liberated = here.startswith(liberation)
 
 
 def php_of_liberation():
-    with open(os.path.join(liberation, "liberation.json"), encoding="utf-8") as file:
-        version = json.load(file).get("php", {}).get("version", "")
-    folder = os.path.join(liberation, "php@" + version)
-    return os.path.join(folder, "php.exe" if os.path.exists(os.path.join(folder, "php.exe")) else "php")
+    """The PHP this machine holds (bond.json: its binary, inside @liberation/)."""
+    with open(os.path.join(liberation, "bond.json"), encoding="utf-8") as file:
+        return os.path.join(liberation, json.load(file)["php"]["binary"])
 
 
 def runite(*args):

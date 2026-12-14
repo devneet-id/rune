@@ -59,7 +59,11 @@ require_once dirname((new ReflectionClass(Rune\Ethereal::class))->getFileName())
 
 // the binary of the runtime in use, inside @liberation/ — or '' when there is none
 function liberate_binary( String $runtime ) {
-  $version = runtime_record()[$runtime]['version'] ?? '';
+  $bond = runtime_bond()[$runtime] ?? [];
+  if (!empty($bond['binary']) && is_file(LIBERATION . $bond['binary'])) {
+    return LIBERATION . $bond['binary'];
+  }
+  $version = $bond['version'] ?? '';
   if ($version === '') {
     return '';
   }
@@ -93,7 +97,7 @@ function liberate_run( String $command, Int $timeout = 60 ) {
 
 // a launcher next to a .py file: <name>.sh (or .bat) running it with the Python in use
 function liberate_python_launcher( String $script ) {
-  $version = runtime_record()['python']['version'] ?? '';
+  $version = runtime_bond()['python']['version'] ?? '';
   $binary = liberate_binary('python');
   if ($binary === '') {
     return [null, 'no Python in use: php sentinel runtime-python'];
