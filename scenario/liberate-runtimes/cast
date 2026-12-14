@@ -7,7 +7,7 @@
  *   bond.json  what this machine holds (exact version, os, arch, source, sha256, binary) — stays, names no path of the machine
  *   php.d/     the php.ini of the user, read after the base php.ini of Rune by the launcher — travels
  * Offline: a PHP built-in server stands in for static-php / windows.php.net, and serves a PHP build made from
- * the PHP running this trial. Sentinel edits the runite that casts it, so the trial works on a probe in .proof/.
+ * the PHP running this trial (built once into .proof/build/). Sentinel edits the runite that casts it, so the trial works on a probe in .proof/.
  * Runes: Aether, Whisper, Weaver, Chanter, Forger.
  *
  *   php cast test
@@ -37,37 +37,51 @@ ini_set('memory_limit', '-1');
 const LIBERATE_WINDOWS = PHP_OS_FAMILY === 'Windows';
 
 // the PHP this trial runs on, as a build of the stand-in server: [version, archive name, sha256]
+// Built once into .proof/build/ and kept between runs (it is the same PHP); only what a runite needs goes in.
 function liberate_build( String $folder ) {
   $version = preg_replace('/[^0-9.].*$/', '', PHP_VERSION);
-  if (LIBERATE_WINDOWS) {
-    // php.exe with its DLLs and ext/, without the php.ini of this machine (Rune writes its own)
-    $name = "php-$version-nts-Win32-" . (version_compare(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '8.4', '>=') ? 'vs17' : 'vs16') . '-x64.zip';
-    $zip = new PharData("$folder/$name", 0, null, Phar::ZIP);
-    $from = dirname(realpath(PHP_BINARY)) . DIRECTORY_SEPARATOR;
-    $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS));
-    foreach ($items as $item) {
-      $inside = str_replace('\\', '/', substr($item->getPathname(), strlen($from)));
-      if (!str_starts_with(basename($inside), 'php.ini')) {
-        $zip->addFile($item->getPathname(), $inside);
-      }
-    }
-    unset($zip);
-    $sha256 = hash_file('sha256', "$folder/$name");
-    $branch = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
-    $vs = str_contains($name, 'vs17') ? 'vs17' : 'vs16';
-    file_put_contents("$folder/releases.json", json_encode([$branch=> ['version'=> $version, "nts-$vs-x64"=> ['zip'=> ['path'=> $name, 'sha256'=> $sha256]]]]));
-    return [$version, $name, $sha256];
+  $cache = trial_proof('build');
+  if (!is_dir($cache)) {
+    mkdir($cache, 0777, true);
   }
-  $arch = in_array(strtolower(php_uname('m')), ['aarch64', 'arm64']) ? 'aarch64' : 'x86_64';
-  $os = PHP_OS_FAMILY === 'Darwin' ? 'macos' : 'linux';
-  $name = "php-$version-cli-$os-$arch.tar.gz";
-  $tar = new PharData("$folder/php.tar");
-  $tar->addFile(realpath(PHP_BINARY), 'php');
-  $tar->compress(Phar::GZ);
-  unset($tar);
-  Phar::unlinkArchive("$folder/php.tar");
-  rename("$folder/php.tar.gz", "$folder/$name");
-  return [$version, $name, hash_file('sha256', "$folder/$name")];
+  if (LIBERATE_WINDOWS) {
+    $vs = version_compare(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '8.4', '>=') ? 'vs17' : 'vs16';
+    $name = "php-$version-nts-Win32-$vs-x64.zip";
+    if (!is_file("$cache/$name")) {
+      // php.exe and the DLLs next to it, and only the extensions Rune reaches for; no php.ini of this machine
+      $from = dirname(realpath(PHP_BINARY)) . DIRECTORY_SEPARATOR;
+      $files = array_merge([$from . 'php.exe'], glob($from . '*.dll') ?: []);
+      foreach (['curl', 'fileinfo', 'mbstring', 'openssl', 'phar', 'zip'] as $extension) {
+        $files[] = $from . "ext/php_$extension.dll";
+      }
+      $zip = new PharData("$cache/$name.part", 0, null, Phar::ZIP);
+      foreach (array_filter($files, 'is_file') as $file) {
+        $zip->addFile($file, str_replace('\\', '/', substr($file, strlen($from))));
+      }
+      unset($zip);
+      rename("$cache/$name.part", "$cache/$name");
+    }
+  } else {
+    $arch = in_array(strtolower(php_uname('m')), ['aarch64', 'arm64']) ? 'aarch64' : 'x86_64';
+    $os = PHP_OS_FAMILY === 'Darwin' ? 'macos' : 'linux';
+    $name = "php-$version-cli-$os-$arch.tar.gz";
+    if (!is_file("$cache/$name")) {
+      @unlink("$cache/php.tar");
+      $tar = new PharData("$cache/php.tar");
+      $tar->addFile(realpath(PHP_BINARY), 'php');
+      $tar->compress(Phar::GZ);
+      unset($tar);
+      Phar::unlinkArchive("$cache/php.tar");
+      rename("$cache/php.tar.gz", "$cache/$name");
+    }
+  }
+  copy("$cache/$name", "$folder/$name");
+  $sha256 = hash_file('sha256', "$folder/$name");
+  if (LIBERATE_WINDOWS) {
+    $branch = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+    file_put_contents("$folder/releases.json", json_encode([$branch=> ['version'=> $version, "nts-$vs-x64"=> ['zip'=> ['path'=> $name, 'sha256'=> $sha256]]]]));
+  }
+  return [$version, $name, $sha256];
 }
 
 // the stand-in server: php -S on a free port, serving $folder → [process, url]
